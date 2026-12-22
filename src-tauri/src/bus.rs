@@ -359,7 +359,11 @@ impl SketchBus {
     }
 
     pub fn latest_delivery(&self) -> Option<Delivery> {
-        self.deliveries.lock().expect("bus poisoned").last().cloned()
+        self.deliveries
+            .lock()
+            .expect("bus poisoned")
+            .last()
+            .cloned()
     }
 
     pub fn delivery(&self, seq: u64) -> Option<Delivery> {
@@ -401,7 +405,11 @@ impl SketchBus {
 
     /// The agent names the work; see `StartOutcome` for what that did.
     /// Returns the session that is current afterwards.
-    pub fn start_session(&self, name: &str, now_ms: u64) -> Result<(StartOutcome, Session), String> {
+    pub fn start_session(
+        &self,
+        name: &str,
+        now_ms: u64,
+    ) -> Result<(StartOutcome, Session), String> {
         let (outcome, session) = {
             let mut store = self.store.lock().expect("bus poisoned");
             let outcome = store.start(name, now_ms)?;
@@ -435,7 +443,10 @@ impl SketchBus {
 
     /// The window opens an empty named session; see `SessionStore::open_new`.
     pub fn new_session(&self, name: &str, now_ms: u64) -> Result<(), String> {
-        self.store.lock().expect("bus poisoned").open_new(name, now_ms)?;
+        self.store
+            .lock()
+            .expect("bus poisoned")
+            .open_new(name, now_ms)?;
         self.reload_current();
         Ok(())
     }
@@ -474,7 +485,11 @@ impl SketchBus {
     }
 
     fn reload_current_with(&self, change: SessionChange) {
-        let deliveries = self.store.lock().expect("bus poisoned").current_deliveries();
+        let deliveries = self
+            .store
+            .lock()
+            .expect("bus poisoned")
+            .current_deliveries();
         *self.deliveries.lock().expect("bus poisoned") = deliveries;
         let _ = self.sessions_changed.send(change);
     }
@@ -689,7 +704,10 @@ mod tests {
         let a = publish(&bus, DeliveryKind::Single, vec![snap("Desk", vec![1])]);
         bus.start_session("Kiosk", 2000).unwrap();
         bus.start_session("Menu", 3000).unwrap();
-        assert!(bus.deliveries().is_empty(), "a fresh session has no deliveries");
+        assert!(
+            bus.deliveries().is_empty(),
+            "a fresh session has no deliveries"
+        );
         let b = publish(&bus, DeliveryKind::Single, vec![snap("Wall", vec![2])]);
         assert_eq!(b, a + 1, "seq is global across sessions");
         let kiosk = bus.sessions()[0].id.clone();
@@ -719,7 +737,10 @@ mod tests {
         bus.publish_frame(frame("a", "Desk", 3));
         let frames = bus.latest_frames();
         assert_eq!(frames.len(), 2);
-        assert_eq!((frames[0].camera_name.as_str(), frames[0].timestamp_ms), ("Desk", 3));
+        assert_eq!(
+            (frames[0].camera_name.as_str(), frames[0].timestamp_ms),
+            ("Desk", 3)
+        );
         assert_eq!(frames[1].camera_name, "Wall");
         bus.retire_frame("a");
         assert_eq!(bus.latest_frames().len(), 1);
@@ -734,9 +755,15 @@ mod tests {
         bus.record_agent_read(AgentRead::Desk { at_ms: 5 });
         bus.record_agent_read(AgentRead::Delivery { seq: 3, at_ms: 6 });
         assert_eq!(rx.try_recv().unwrap(), AgentRead::Desk { at_ms: 5 });
-        assert_eq!(rx.try_recv().unwrap(), AgentRead::Delivery { seq: 3, at_ms: 6 });
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            AgentRead::Delivery { seq: 3, at_ms: 6 }
+        );
         let json = serde_json::to_value(AgentRead::Delivery { seq: 3, at_ms: 6 }).unwrap();
-        assert_eq!(json, serde_json::json!({ "what": "delivery", "seq": 3, "atMs": 6 }));
+        assert_eq!(
+            json,
+            serde_json::json!({ "what": "delivery", "seq": 3, "atMs": 6 })
+        );
     }
 
     /// AC4: the agent naming a session is distinguishable from the window
@@ -754,7 +781,10 @@ mod tests {
         bus.start_session("Kiosk", 2000).unwrap();
         assert_eq!(
             rx.try_recv().unwrap(),
-            SessionChange::Agent { outcome: "named", name: "Kiosk".to_string() }
+            SessionChange::Agent {
+                outcome: "named",
+                name: "Kiosk".to_string()
+            }
         );
         let kiosk = bus.current_session().unwrap().id;
         bus.rename_session(&kiosk, "Kiosk v2").unwrap();

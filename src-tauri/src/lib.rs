@@ -326,8 +326,16 @@ pub fn run() {
             // Session changes come from the agent (start_session) as well as
             // from the window; agent reads only from the agent. The window
             // hears both, with who did what in the payload.
-            forward(app.handle().clone(), bus.subscribe_sessions_changed(), "sessions-changed");
-            forward(app.handle().clone(), bus.subscribe_agent_reads(), "agent-read");
+            forward(
+                app.handle().clone(),
+                bus.subscribe_sessions_changed(),
+                "sessions-changed",
+            );
+            forward(
+                app.handle().clone(),
+                bus.subscribe_agent_reads(),
+                "agent-read",
+            );
             app.manage(AppState {
                 settings_path,
                 recordings_dir,

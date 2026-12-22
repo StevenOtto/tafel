@@ -157,7 +157,10 @@ impl SessionStore {
         if self.current_id.is_none() || expired {
             self.open_session(String::new(), true, now_ms);
         }
-        let id = self.current_id.clone().expect("a current session was just ensured");
+        let id = self
+            .current_id
+            .clone()
+            .expect("a current session was just ensured");
         self.last_seq += 1;
         let delivery = Delivery {
             seq: self.last_seq,
@@ -185,8 +188,13 @@ impl SessionStore {
             (Some(existing), Some(current)) if current.provisional => {
                 let adopted = self.merge_into(&existing.id, &current.id);
                 self.set_current(Some(existing.id.clone()));
-                let deliveries = self.session_mut(&existing.id).map_or(0, |s| s.delivery_count);
-                Ok(StartOutcome::Reopened { deliveries, adopted })
+                let deliveries = self
+                    .session_mut(&existing.id)
+                    .map_or(0, |s| s.delivery_count);
+                Ok(StartOutcome::Reopened {
+                    deliveries,
+                    adopted,
+                })
             }
             (Some(existing), _) => {
                 self.set_current(Some(existing.id.clone()));
@@ -397,8 +405,7 @@ fn read_deliveries(dir: &Path, with_images: bool) -> Vec<Delivery> {
     if with_images {
         for delivery in &mut deliveries {
             for (i, snapshot) in delivery.snapshots.iter_mut().enumerate() {
-                snapshot.jpeg =
-                    fs::read(dir.join(jpg_name(delivery.seq, i))).unwrap_or_default();
+                snapshot.jpeg = fs::read(dir.join(jpg_name(delivery.seq, i))).unwrap_or_default();
             }
         }
     }
@@ -473,7 +480,10 @@ mod tests {
         let session_dir = store.root.join(&current.id);
         assert!(session_dir.join("session.json").exists());
         assert!(session_dir.join("000001.json").exists());
-        assert_eq!(fs::read(session_dir.join("000001-0.jpg")).unwrap(), vec![1, 2, 3]);
+        assert_eq!(
+            fs::read(session_dir.join("000001-0.jpg")).unwrap(),
+            vec![1, 2, 3]
+        );
     }
 
     /// AC2: reopening restores the current session's deliveries and seq.
@@ -539,7 +549,14 @@ mod tests {
             }
         );
         assert_eq!(store.current().unwrap().name, "Kiosk");
-        assert_eq!(store.sessions().iter().filter(|s| s.name == "Kiosk").count(), 1);
+        assert_eq!(
+            store
+                .sessions()
+                .iter()
+                .filter(|s| s.name == "Kiosk")
+                .count(),
+            1
+        );
     }
 
     /// AC5, sketch-first variant: provisional work is folded into the
@@ -659,7 +676,11 @@ mod tests {
         assert_eq!(remaining[0].seq, second.seq);
         assert_eq!(store.current().unwrap().delivery_count, 1);
         assert!(store.delete_delivery(&id, 999).is_err());
-        assert_eq!(deliver(&mut store, 12_000).seq, 3, "seq never reuses a number");
+        assert_eq!(
+            deliver(&mut store, 12_000).seq,
+            3,
+            "seq never reuses a number"
+        );
     }
 
     /// AC11: storage reports the root and the bytes of known sessions.
@@ -687,7 +708,10 @@ mod tests {
         assert_eq!(store.sessions().len(), 1);
         assert!(legacy.join("ledger.jsonl").exists());
         let current = store.current().unwrap();
-        assert_eq!(store.storage().bytes, dir_size(&store.root.join(&current.id)));
+        assert_eq!(
+            store.storage().bytes,
+            dir_size(&store.root.join(&current.id))
+        );
     }
 
     #[test]

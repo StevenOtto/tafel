@@ -9,10 +9,8 @@
 //! `_meta.ui.resourceUri` per the MCP Apps extension (io.modelcontextprotocol/ui,
 //! spec 2026-01-26), so hosts that render apps show the delivery inline.
 
+use crate::bus::{AgentRead, CaptureState, Delivery, DeskFrame, SketchBus, WaitOutcome, WorkState};
 use crate::sessions::{Session, StartOutcome};
-use crate::bus::{
-    AgentRead, CaptureState, Delivery, DeskFrame, SketchBus, WaitOutcome, WorkState,
-};
 use base64::Engine;
 use rmcp::handler::server::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -216,7 +214,10 @@ fn session_phrase(session: Option<&Session>, now_ms: u64) -> String {
     match session {
         None => "no session yet".to_string(),
         Some(s) if s.provisional => {
-            format!("unnamed session (started {})", age_phrase(now_ms, s.created_ms))
+            format!(
+                "unnamed session (started {})",
+                age_phrase(now_ms, s.created_ms)
+            )
         }
         Some(s) => format!("session \"{}\"", s.name),
     }
@@ -246,11 +247,17 @@ fn start_session_result(outcome: StartOutcome, session: &Session) -> CallToolRes
             "Session \"{name}\" started; it adopts the {adopted} delivery/deliveries the \
              user already sent, so they are part of this session."
         ),
-        StartOutcome::Reopened { deliveries, adopted: 0 } => format!(
+        StartOutcome::Reopened {
+            deliveries,
+            adopted: 0,
+        } => format!(
             "Reopened session \"{name}\" ({deliveries} earlier delivery/deliveries). New \
              deliveries land in it; list_deliveries shows the earlier ones."
         ),
-        StartOutcome::Reopened { deliveries, adopted } => format!(
+        StartOutcome::Reopened {
+            deliveries,
+            adopted,
+        } => format!(
             "Reopened session \"{name}\" ({deliveries} delivery/deliveries, of which \
              {adopted} the user sent just now were folded in)."
         ),
@@ -298,7 +305,11 @@ fn delivery_result(
             kind_phrase(&delivery)
         )
     });
-    text.push_str(&format!(" Cameras, in order: {}. In {}.", cameras.join(", "), session));
+    text.push_str(&format!(
+        " Cameras, in order: {}. In {}.",
+        cameras.join(", "),
+        session
+    ));
     if !delivery.skipped_cameras.is_empty() {
         text.push_str(&format!(
             " Skipped (paused or disconnected): {}.",
@@ -690,7 +701,14 @@ impl TafelMcp {
         }
         let lines = deliveries
             .iter()
-            .map(|d| format!("#{} — {} ({}s ago)", d.seq, kind_phrase(d), age_seconds(now, d.timestamp_ms)))
+            .map(|d| {
+                format!(
+                    "#{} — {} ({}s ago)",
+                    d.seq,
+                    kind_phrase(d),
+                    age_seconds(now, d.timestamp_ms)
+                )
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let list = deliveries
@@ -914,7 +932,12 @@ mod tests {
         }
     }
 
-    fn delivery(seq: u64, kind: DeliveryKind, snaps: Vec<Snapshot>, skipped: Vec<String>) -> Delivery {
+    fn delivery(
+        seq: u64,
+        kind: DeliveryKind,
+        snaps: Vec<Snapshot>,
+        skipped: Vec<String>,
+    ) -> Delivery {
         Delivery {
             seq,
             kind,
@@ -1019,7 +1042,9 @@ mod tests {
             |read: AgentRead| matches!(read, AgentRead::Delivery { seq: s, .. } if s == seq);
         mcp.get_latest_delivery().await.unwrap();
         assert!(is_read_of(reads.try_recv().unwrap()));
-        mcp.get_delivery(Parameters(GetDeliveryArgs { seq })).await.unwrap();
+        mcp.get_delivery(Parameters(GetDeliveryArgs { seq }))
+            .await
+            .unwrap();
         assert!(is_read_of(reads.try_recv().unwrap()));
     }
 
@@ -1109,7 +1134,10 @@ mod tests {
             last_delivery_ms: None,
             delivery_count: 0,
         };
-        assert_eq!(session_phrase(Some(&s), 300_000), "unnamed session (started 5m ago)");
+        assert_eq!(
+            session_phrase(Some(&s), 300_000),
+            "unnamed session (started 5m ago)"
+        );
         s.name = "Kiosk".to_string();
         s.provisional = false;
         assert_eq!(session_phrase(Some(&s), 300_000), "session \"Kiosk\"");
@@ -1127,7 +1155,12 @@ mod tests {
                 assert_eq!(annotations.read_only_hint, Some(false));
                 assert_eq!(annotations.destructive_hint, Some(false));
             } else {
-                assert_eq!(annotations.read_only_hint, Some(true), "{} must be read-only", tool.name);
+                assert_eq!(
+                    annotations.read_only_hint,
+                    Some(true),
+                    "{} must be read-only",
+                    tool.name
+                );
             }
         }
     }
@@ -1138,10 +1171,18 @@ mod tests {
     async fn start_session_names_the_provisional_session_and_lists_scope_to_it() {
         let dir = tempfile::tempdir().unwrap();
         let bus = Arc::new(SketchBus::new(dir.path().join("sessions")));
-        bus.publish_delivery(1000, DeliveryKind::Single, "thumbs-up".to_string(), vec![snap("Desk", vec![1])], vec![]);
+        bus.publish_delivery(
+            1000,
+            DeliveryKind::Single,
+            "thumbs-up".to_string(),
+            vec![snap("Desk", vec![1])],
+            vec![],
+        );
         let mcp = TafelMcp::new(bus.clone());
         let result = mcp
-            .start_session(Parameters(StartSessionArgs { name: "Kiosk".to_string() }))
+            .start_session(Parameters(StartSessionArgs {
+                name: "Kiosk".to_string(),
+            }))
             .await
             .unwrap();
         assert!(text_of(&result).contains("adopts the 1 delivery"));
@@ -1149,7 +1190,9 @@ mod tests {
         let listed = mcp.list_deliveries().await.unwrap();
         assert!(text_of(&listed).contains("1 delivery/deliveries in session \"Kiosk\""));
         let blank = mcp
-            .start_session(Parameters(StartSessionArgs { name: "  ".to_string() }))
+            .start_session(Parameters(StartSessionArgs {
+                name: "  ".to_string(),
+            }))
             .await;
         assert!(blank.is_err(), "a blank name is invalid params");
     }
@@ -1177,7 +1220,9 @@ mod tests {
             StreamableHttpServerConfig::default(),
         );
         let router = axum::Router::new().nest_service("/mcp", service);
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 

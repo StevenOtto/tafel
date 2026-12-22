@@ -133,8 +133,10 @@ mod tests {
     fn gesture_preferences_roundtrip_including_empty() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let mut settings = Settings::default();
-        settings.disabled_gestures = vec!["peace-sign".into()];
+        let mut settings = Settings {
+            disabled_gestures: vec!["peace-sign".into()],
+            ..Settings::default()
+        };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).disabled_gestures, vec!["peace-sign"]);
         settings.disabled_gestures.clear();
@@ -204,7 +206,12 @@ mod tests {
         // A rotated, cropped camera round-trips.
         let mut settings = loaded;
         settings.cameras[0].rotation = 90;
-        settings.cameras[0].crop = Rect { x: 0.25, y: 0.1, width: 0.5, height: 0.6 };
+        settings.cameras[0].crop = Rect {
+            x: 0.25,
+            y: 0.1,
+            width: 0.5,
+            height: 0.6,
+        };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).cameras[0], settings.cameras[0]);
     }
@@ -216,11 +223,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         let url = "http://192.168.1.20:8080/video";
-        let mut settings = Settings::default();
-        settings.cameras = vec![
-            Camera { url: Some(url.to_string()), ..camera(url, "Phone", false) },
-            camera("cam-overhead", "Desk", false),
-        ];
+        let settings = Settings {
+            cameras: vec![
+                Camera {
+                    url: Some(url.to_string()),
+                    ..camera(url, "Phone", false)
+                },
+                camera("cam-overhead", "Desk", false),
+            ],
+            ..Settings::default()
+        };
         save(&path, &settings).unwrap();
         let restarted = load(&path);
         assert_eq!(restarted.cameras[0].url.as_deref(), Some(url));
