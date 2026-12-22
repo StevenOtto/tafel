@@ -1,7 +1,8 @@
 # Website and signed releases
 
-Status: approved by the user on 2026-10-10 (scope below). Repository stays
-private for now; publishing is a later decision.
+Status: afgerond
+
+Approved by the user on 2026-10-10 (scope below).
 
 ## Goal
 
