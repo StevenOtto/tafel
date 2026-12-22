@@ -232,6 +232,11 @@ session. The same workflow is packaged as a portable agent skill in
 source embedded in the server instructions, the prompt and the app's copy
 button.
 
+The server offers that skill itself through MCP's skills extension (Beta), so
+there is nothing to install in hosts that support it: Claude Code 2.1.331 and later
+and VS Code 1.147 and later. A new file in the skill's folder also has to be added
+to `src-tauri/src/skill.rs`; a test fails until it is.
+
 ### Sessions
 
 Deliveries are stored on disk in **sessions** — named sets of work that
