@@ -11,15 +11,17 @@
 
 use crate::bus::{AgentRead, CaptureState, Delivery, DeskFrame, SketchBus, WaitOutcome, WorkState};
 use crate::sessions::{Session, StartOutcome};
+use crate::skill;
 use base64::Engine;
 use rmcp::handler::server::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, ContentBlock, ExtensionCapabilities, GetPromptRequestParams, GetPromptResponse,
-    GetPromptResult, Icon, JsonObject, ListPromptsResult, ListResourcesResult, MetaObject,
-    PaginatedRequestParams, ProgressNotificationParam, Prompt, PromptMessage,
-    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource,
-    ResourceContents, Role, ServerCapabilities, ServerConfig,
+    GetPromptResult, GetSkillRequestParams, GetSkillResult, Icon, JsonObject, ListPromptsResult,
+    ListResourcesResult, ListSkillsResult, MetaObject, PaginatedRequestParams,
+    ProgressNotificationParam, Prompt, PromptMessage, ReadResourceRequestParams,
+    ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, Role, ServerCapabilities,
+    ServerConfig,
 };
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::{
@@ -38,9 +40,6 @@ const UI_HTML: &str = include_str!("../mcp-app/delivery.html");
 /// The Tafel mark, shown by hosts next to the server's name and prompts.
 const ICON_PNG: &[u8] = include_bytes!("../../brand/web/apple-touch-icon.png");
 const ICON_SVG: &str = include_str!("../../public/tafel.svg");
-
-const VISUAL_WORKFLOW: &str =
-    include_str!("../../skills/tafel-visual-prompting/references/workflow.md");
 
 /// Codex and ChatGPT's desktop app stop a tool call after 60 seconds by
 /// default, Claude's desktop app after 180. A wait ends before the host gives
@@ -777,17 +776,19 @@ impl TafelMcp {
 #[tool_handler]
 impl ServerHandler for TafelMcp {
     fn get_info(&self) -> ServerConfig {
-        let mut extensions = ExtensionCapabilities::new();
-        extensions.insert(
-            "io.modelcontextprotocol/ui".to_string(),
-            json_object(serde_json::json!({ "mimeTypes": [UI_MIME_TYPE] })),
-        );
         let mut capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_resources()
             .enable_prompts()
+            .enable_skills()
             .build();
-        capabilities.extensions = Some(extensions);
+        let extensions = capabilities
+            .extensions
+            .get_or_insert_with(ExtensionCapabilities::new);
+        extensions.insert(
+            "io.modelcontextprotocol/ui".to_string(),
+            json_object(serde_json::json!({ "mimeTypes": [UI_MIME_TYPE] })),
+        );
 
         let mut info = ServerConfig::default();
         info.capabilities = capabilities;
@@ -811,7 +812,7 @@ impl ServerHandler for TafelMcp {
         info.instructions
             .as_mut()
             .unwrap()
-            .push_str(&format!("\n\n{VISUAL_WORKFLOW}"));
+            .push_str(&format!("\n\n{}", skill::WORKFLOW));
         info
     }
 
@@ -858,7 +859,7 @@ impl ServerHandler for TafelMcp {
         if request.name != "start_visual_prompting" {
             return Err(McpError::invalid_params("unknown prompt", None));
         }
-        Ok(GetPromptResult::new(vec![PromptMessage::new_text(Role::User, format!("Start a continuous Tafel visual-prompting session. Treat the visual prompts I intentionally send as my requests and follow this workflow:\n\n{VISUAL_WORKFLOW}"))]).into())
+        Ok(GetPromptResult::new(vec![PromptMessage::new_text(Role::User, format!("Start a continuous Tafel visual-prompting session. Treat the visual prompts I intentionally send as my requests and follow this workflow:\n\n{}", skill::WORKFLOW))]).into())
     }
 
     async fn list_resources(
@@ -870,7 +871,33 @@ impl ServerHandler for TafelMcp {
             .with_title("Tafel delivery view")
             .with_description("Inline view of the snapshots delivered by Tafel's tools.");
         resource.mime_type = Some(UI_MIME_TYPE.to_string());
-        Ok(ListResourcesResult::with_all_items(vec![resource]))
+        Ok(ListResourcesResult::with_all_items(vec![
+            resource,
+            skill::resource(),
+        ]))
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, McpError> {
+        Ok(ListSkillsResult::with_all_items(vec![skill::skill()]))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, McpError> {
+        let skill = skill::skill();
+        if request.uri != skill.uri {
+            return Err(McpError::invalid_params(
+                format!("unknown skill: {}", request.uri),
+                None,
+            ));
+        }
+        Ok(GetSkillResult::new(skill))
     }
 
     async fn read_resource(
@@ -878,6 +905,9 @@ impl ServerHandler for TafelMcp {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, McpError> {
+        if let Some(contents) = skill::read(&request.uri) {
+            return Ok(ReadResourceResult::new(vec![contents]).into());
+        }
         if request.uri != UI_RESOURCE_URI {
             return Err(McpError::resource_not_found(
                 format!("unknown resource: {}", request.uri),
@@ -1313,6 +1343,43 @@ mod tests {
         )
         .await;
         assert_eq!(called["result"]["structuredContent"]["kind"], "status");
+    }
+
+    // spec: 2026-12-22-serve-skill#1
+    // spec: 2026-12-22-serve-skill#2
+    #[tokio::test]
+    async fn the_skill_is_listed_and_its_files_match_the_manifest() {
+        let (url, _dir) = serve_over_http().await;
+        let discovered =
+            stateless_request(&url, "server/discover", None, serde_json::json!({})).await;
+        let extensions = &discovered["result"]["capabilities"]["extensions"];
+        assert!(extensions["io.modelcontextprotocol/skills"].is_object());
+        assert!(extensions["io.modelcontextprotocol/ui"].is_object());
+
+        let listed = stateless_request(&url, "skills/list", None, serde_json::json!({})).await;
+        let skills = listed["result"]["skills"].as_array().expect("skills");
+        assert_eq!(skills.len(), 1);
+        let frontmatter = &skills[0]["frontmatter"];
+        assert_eq!(frontmatter["name"], "tafel-visual-prompting");
+        assert!(frontmatter["description"]
+            .as_str()
+            .unwrap()
+            .starts_with("Interpret and act on visual prompts"));
+
+        let files: Vec<rmcp::model::SkillResource> =
+            serde_json::from_value(skills[0]["resources"].clone()).unwrap();
+        assert_eq!(files.len(), 2);
+        for file in files {
+            let read = stateless_request(
+                &url,
+                "resources/read",
+                Some(&file.uri),
+                serde_json::json!({ "uri": file.uri }),
+            )
+            .await;
+            let text = read["result"]["contents"][0]["text"].as_str().unwrap();
+            file.verify(text.as_bytes()).unwrap();
+        }
     }
 
     /// Wire-level smoke test over the real HTTP transport, speaking the

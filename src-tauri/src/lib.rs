@@ -3,6 +3,7 @@ mod mcp_server;
 mod netcam;
 mod sessions;
 mod settings;
+mod skill;
 mod vision;
 
 use base64::Engine;
