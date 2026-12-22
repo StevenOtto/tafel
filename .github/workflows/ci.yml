@@ -9,6 +9,29 @@ on:
     branches: [main]
 
 jobs:
+  # The same command as on a developer's machine, and the required check.
+  verify:
+    name: Verify
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: make verify
+
   test:
     strategy:
       fail-fast: false

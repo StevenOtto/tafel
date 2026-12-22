@@ -24,19 +24,23 @@ infer current features from their historical specs.
 
 Run from the repository root unless stated otherwise:
 
-| Purpose                                     | Command                                           |
-| ------------------------------------------- | ------------------------------------------------- |
-| Install frontend dependencies               | `npm install`                                     |
-| Run desktop app                             | `npm run tauri dev`                               |
-| Run frontend only                           | `npm run dev` (does not provide native IPC)       |
-| Type check                                  | `npx tsc --noEmit`                                |
-| Frontend tests                              | `npm test`                                        |
-| Frontend build and type check               | `npm run build`                                   |
-| Rust tests, including native bridge         | `cargo test --manifest-path src-tauri/Cargo.toml` |
-| Build app and DMG                           | `npm run tauri build`                             |
-| Check formatting of changed supported files | `npx prettier --check <files>`                    |
+| Purpose                                      | Command                                           |
+| -------------------------------------------- | ------------------------------------------------- |
+| All checks below, as CI's `Verify` runs them | `make verify`                                     |
+| Install frontend dependencies                | `npm install`                                     |
+| Run desktop app                              | `npm run tauri dev`                               |
+| Run frontend only                            | `npm run dev` (does not provide native IPC)       |
+| Type check                                   | `npx tsc --noEmit`                                |
+| Frontend tests                               | `npm test`                                        |
+| Frontend build and type check                | `npm run build`                                   |
+| Rust tests, including native bridge          | `cargo test --manifest-path src-tauri/Cargo.toml` |
+| Build app and DMG                            | `npm run tauri build`                             |
+| Check formatting of changed supported files  | `npx prettier --check <files>`                    |
 
-There is no lint script. `npm run format` rewrites the whole repository;
+Run `make verify` before calling a change done. It needs `clippy` and
+`rustfmt` (`rustup component add clippy rustfmt`) and checks formatting, lint,
+types and tests for both languages; `npm run lint` and the other targets in the
+`Makefile` run one part. `npm run format` rewrites the whole repository;
 prefer formatting only changed files. Tests do not need a camera. Native
 tests exercise only the current OS's hand detector, so CI
 (`.github/workflows/ci.yml`) runs them on macOS, Linux and Windows. Real
