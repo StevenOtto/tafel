@@ -19,6 +19,8 @@ export interface Settings {
   gesturesEnabled: boolean;
   /** Camera gestures switched off; a gesture added later starts on. */
   disabledGestures: readonly Gesture[];
+  /** The introduction was finished or skipped; false only on a first launch. */
+  introductionSeen: boolean;
 }
 
 export const getSettings = (): Promise<Settings> => invoke("get_settings");

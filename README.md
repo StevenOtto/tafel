@@ -185,6 +185,11 @@ removes that camera from the live desk. Resuming does not restart an agent
 whose turn has ended: ask it to listen again. **Copy visual-prompting
 instructions** copies the session contract to paste into a chat.
 
+On a first launch an introduction walks through adding a camera, connecting an
+agent app (Claude, Claude Code, ChatGPT, Codex, VS Code) and sending a first
+drawing. Open it again with **Settings → Show introduction**; the text to copy
+per app lives in `src/core/agentApps.ts`.
+
 Connect the Claude desktop app (Settings → Developer → Edit Config), then
 restart Claude:
 
@@ -193,7 +198,7 @@ restart Claude:
   "mcpServers": {
     "tafel": {
       "command": "npx",
-      "args": ["mcp-remote", "http://127.0.0.1:41625/mcp", "--allow-http"]
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:41625/mcp", "--allow-http"]
     }
   }
 }
