@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
-rmcp = { version = "=3.1.3", features = ["server", "macros", "transport-streamable-http-server"] }
+rmcp = { version = "=3.16.0", features = ["server", "macros", "transport-streamable-http-server"] }
 axum = "0.8"
 schemars = "1.0"
 # The only outbound path in the app: fetching frames from a network camera,
