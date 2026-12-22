@@ -1330,3 +1330,446 @@ select {
   font-weight: 600;
   margin-bottom: 6px;
 }
+
+/* ----- text to copy ----- */
+
+.copy-block {
+  border-radius: 8px;
+  background: var(--panel-inset);
+  box-shadow: inset 0 0 0 0.5px var(--hairline);
+}
+
+.copy-block__text {
+  margin: 0;
+  padding: 10px 12px 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.copy-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 8px 8px 12px;
+}
+
+.copy-block__status {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+/* ----- introduction (native <dialog>, top layer) ----- */
+
+.introduction {
+  /* Darker than --ink-secondary: small text needs 4.5:1 on this surface. */
+  --quiet: rgba(0, 0, 0, 0.66);
+  width: min(820px, calc(100vw - 48px));
+  height: min(556px, calc(100vh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--window);
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34);
+}
+
+.introduction[open] {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  animation: confirm-in 220ms var(--ease-out);
+}
+
+.introduction::backdrop {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.introduction__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.introduction__content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px 28px 12px;
+  overflow-y: auto;
+}
+
+.introduction__progress {
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+
+/* Focused by script at each new slide, never by the user. */
+.introduction__title {
+  margin: -6px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  outline: none;
+}
+
+.introduction__description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.introduction__instruction {
+  margin: 0;
+}
+
+.introduction .control__hint,
+.introduction .copy-block__status {
+  color: var(--quiet);
+}
+
+.introduction .introduction__error {
+  color: var(--alert);
+}
+
+.introduction__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 28px 20px;
+}
+
+.introduction__spacer {
+  flex: 1;
+}
+
+.introduction__skip {
+  appearance: none;
+  margin-left: -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+
+.introduction__skip:hover {
+  color: var(--ink);
+}
+
+.introduction button:focus-visible,
+.introduction__url:focus-visible,
+.introduction__app-input:focus-visible + .introduction__app-name {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Focused by script after a camera is added. */
+.introduction__cameras {
+  outline: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.introduction__cameras:empty {
+  display: none;
+}
+
+.introduction__camera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  border-bottom: 0.5px solid var(--hairline);
+}
+
+.introduction__camera-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.introduction__added {
+  flex: none;
+  font-size: 12px;
+  color: var(--ok);
+}
+
+.introduction__network {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.introduction__network .control__hint {
+  font-weight: 400;
+}
+
+.introduction__network-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.introduction__url {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--ink-secondary);
+  border-radius: 7px;
+  background: var(--panel-inset);
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.introduction__url::placeholder {
+  color: var(--ink-secondary);
+}
+
+.introduction__apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.introduction__app {
+  position: relative;
+}
+
+.introduction__app-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.introduction__app-name {
+  display: block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.introduction__app-input:checked + .introduction__app-name {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--window);
+}
+
+/* The desk from the website's hero, in its colours. */
+.introduction-art {
+  --art-ink: #2b303b;
+  --art-wood: #d6b07f;
+  --art-sheet: #fbfaf4;
+  --art-note: #f1df72;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.introduction-art__wood {
+  fill: var(--art-wood);
+}
+
+.introduction-art__grain {
+  fill: none;
+  stroke: rgba(60, 30, 10, 0.16);
+  stroke-width: 2;
+}
+
+.introduction-art__shade {
+  fill: rgba(40, 20, 5, 0.22);
+}
+
+.introduction-art__sheet,
+.introduction-art__screen {
+  fill: var(--art-sheet);
+}
+
+.introduction-art__note {
+  fill: var(--art-note);
+}
+
+.introduction-art__mark {
+  fill: none;
+  stroke: #1b2130;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.introduction-art__ink {
+  fill: none;
+  stroke: var(--art-ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.introduction-art__pen {
+  fill: #2f58c9;
+}
+
+.introduction-art__pen-tip,
+.introduction-art__device {
+  fill: var(--art-ink);
+}
+
+.introduction-art__mug {
+  fill: #ece8df;
+}
+
+.introduction-art__coffee {
+  fill: #6a4429;
+}
+
+.introduction-art__view {
+  fill: rgba(255, 255, 255, 0.24);
+}
+
+.introduction-art__arm {
+  fill: none;
+  stroke: var(--art-ink);
+  stroke-width: 9;
+}
+
+.introduction-art__lens {
+  fill: #11141b;
+  stroke: #5b6270;
+  stroke-width: 2.5;
+}
+
+.introduction-art__glint {
+  fill: rgba(255, 255, 255, 0.7);
+}
+
+.introduction-art__live {
+  fill: #4fc46f;
+}
+
+.introduction-art__signal,
+.introduction-art__pause {
+  fill: none;
+  stroke: var(--art-note);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.introduction-art__pause {
+  stroke-width: 8;
+}
+
+.introduction-art__cable {
+  fill: none;
+  stroke: var(--art-ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.introduction-art__rule {
+  stroke: #d9d9d1;
+  stroke-width: 1.5;
+}
+
+.introduction-art__dot,
+.introduction-art__field {
+  fill: #d9d9d1;
+}
+
+.introduction-art__text {
+  fill: none;
+  stroke: #a9adb6;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.introduction-art__heading {
+  stroke: var(--art-ink);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.introduction-art__picture {
+  fill: #b2d7ef;
+}
+
+.introduction-art__folder {
+  fill: #dcc654;
+}
+
+.introduction-art__hand {
+  fill: #f3c9a5;
+  stroke: var(--art-ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.introduction-art__ring-track,
+.introduction-art__ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 7;
+}
+
+.introduction-art__ring {
+  stroke: #fff;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.introduction-art__arrow {
+  fill: none;
+  stroke: var(--art-ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-color-scheme: dark) {
+  .introduction {
+    --quiet: rgba(255, 255, 255, 0.72);
+  }
+
+  .introduction-art {
+    --art-wood: #a1805a;
+    --art-sheet: #dedbd1;
+    --art-note: #e8d566;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .introduction[open] {
+    animation: none;
+  }
+}

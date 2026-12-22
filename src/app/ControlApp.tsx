@@ -44,6 +44,7 @@ import {
   openCollection,
 } from "../core/delivery";
 import { Gesture, Hand } from "../core/hand";
+import { INTRODUCTION_STEPS, IntroductionStep } from "../core/introduction";
 import { platformFromUserAgent } from "../core/platform";
 import {
   Session,
@@ -54,6 +55,7 @@ import {
 import { CameraTile, TileStats, TileStatus } from "./CameraTile";
 import { ConfirmDialog, ConfirmRequest } from "./ConfirmDialog";
 import { FireOutcome } from "./GestureOverlay";
+import { Introduction } from "./Introduction";
 import { listCameras, primeCameraPermission } from "./cameraSource";
 import { playFireTone } from "./sound";
 import { useDisclosure } from "./useDisclosure";
@@ -115,8 +117,9 @@ const GUIDE: readonly {
 
 const NO_GESTURES: readonly Gesture[] = [];
 
+const PLATFORM = platformFromUserAgent(navigator.userAgent);
 /** Continuity Camera exists only on macOS; elsewhere the hints leave it out. */
-const ON_MAC = platformFromUserAgent(navigator.userAgent) === "macos";
+const ON_MAC = PLATFORM === "macos";
 
 /** The inline name field: naming the current session, or starting a new one. */
 interface SessionDraft {
@@ -219,6 +222,9 @@ export const ControlApp = (): React.JSX.Element => {
   const [recordDevice, setRecordDevice] = useState<string>("");
   const [recordingSaved, setRecordingSaved] = useState<string | null>(null);
   const [networkUrl, setNetworkUrl] = useState("");
+  /** The introduction's current slide; null while it is closed. */
+  const [introductionStep, setIntroductionStep] =
+    useState<IntroductionStep | null>(null);
 
   const settingsMenu = useDisclosure(160);
   const lightbox = useDisclosure(240);
@@ -239,10 +245,9 @@ export const ControlApp = (): React.JSX.Element => {
       const loaded = await getSettings();
       settingsRef.current = loaded;
       setSettingsState(loaded);
-      // List right away (works once permission was granted before), then
-      // prime the permission and list again for a first launch.
-      setDevices(await listCameras());
-      await primeCameraPermission();
+      if (!loaded.introductionSeen) setIntroductionStep(INTRODUCTION_STEPS[0]);
+      // Works once permission was granted before; a first launch lists again
+      // after asking for it, below.
       setDevices(await listCameras());
     })();
     const refresh = () => void listCameras().then(setDevices);
@@ -250,6 +255,14 @@ export const ControlApp = (): React.JSX.Element => {
     return () =>
       navigator.mediaDevices.removeEventListener("devicechange", refresh);
   }, []);
+
+  // The system asks for camera access only once the introduction has said why.
+  const cameraAccessExplained =
+    settings !== null && introductionStep !== INTRODUCTION_STEPS[0];
+  useEffect(() => {
+    if (!cameraAccessExplained) return;
+    void primeCameraPermission().then(listCameras).then(setDevices);
+  }, [cameraAccessExplained]);
 
   // ----- sessions: Rust owns the rules; the window mirrors them -----
   const refreshSessionMeta = useCallback(async () => {
@@ -606,17 +619,29 @@ export const ControlApp = (): React.JSX.Element => {
     [devices, updateSettings],
   );
 
+  const addNetworkUrl = useCallback(
+    (url: string) => {
+      void updateSettings({
+        cameras: addNetworkCamera(settingsRef.current?.cameras ?? [], url),
+      });
+    },
+    [updateSettings],
+  );
+
   const addNetwork = useCallback(() => {
     const url = networkUrl.trim();
     if (!isLocalCameraUrl(url)) {
       announce("That URL is not on the local network");
       return;
     }
-    void updateSettings({
-      cameras: addNetworkCamera(settingsRef.current?.cameras ?? [], url),
-    });
+    addNetworkUrl(url);
     setNetworkUrl("");
-  }, [networkUrl, announce, updateSettings]);
+  }, [networkUrl, announce, addNetworkUrl]);
+
+  const closeIntroduction = useCallback(() => {
+    setIntroductionStep(null);
+    void updateSettings({ introductionSeen: true });
+  }, [updateSettings]);
 
   const onRename = useCallback(
     (deviceId: string, name: string) => {
@@ -947,6 +972,16 @@ export const ControlApp = (): React.JSX.Element => {
                   />
                   Sound when a gesture fires
                 </label>
+                <button
+                  type="button"
+                  className="control__inline-button"
+                  onClick={() => {
+                    settingsMenu.close();
+                    setIntroductionStep(INTRODUCTION_STEPS[0]);
+                  }}
+                >
+                  Show introduction
+                </button>
               </div>
             )}
           </div>
@@ -1483,6 +1518,19 @@ export const ControlApp = (): React.JSX.Element => {
             </div>
           </div>
         </div>
+      )}
+      {introductionStep !== null && settings !== null && (
+        <Introduction
+          step={introductionStep}
+          cameras={cameras}
+          available={available}
+          mcpPort={settings.mcpPort}
+          platform={PLATFORM}
+          onStep={setIntroductionStep}
+          onAddCamera={addSelectedCamera}
+          onAddNetworkCamera={addNetworkUrl}
+          onClose={closeIntroduction}
+        />
       )}
       <ConfirmDialog request={confirm} onCancel={() => setConfirm(null)} />
     </div>
