@@ -1,6 +1,8 @@
 # Higher-resolution deliveries
 
-Status: requested by the user on 2026-10-10.
+Status: afgerond
+
+Requested by the user on 2026-10-10.
 
 ## Change
 
