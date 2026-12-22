@@ -19,7 +19,7 @@ use rmcp::model::{
     GetPromptResult, Icon, JsonObject, ListPromptsResult, ListResourcesResult, MetaObject,
     PaginatedRequestParams, ProgressNotificationParam, Prompt, PromptMessage,
     ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource,
-    ResourceContents, Role, ServerCapabilities, ServerInfo,
+    ResourceContents, Role, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::{
@@ -42,11 +42,12 @@ const ICON_SVG: &str = include_str!("../../public/tafel.svg");
 const VISUAL_WORKFLOW: &str =
     include_str!("../../skills/tafel-visual-prompting/references/workflow.md");
 
-const DEFAULT_WAIT_SECONDS: u64 = 120;
-/// Claude Desktop silently cancels tool calls around the 4-minute mark and
-/// progress notifications do not extend that, so a single wait stays well
-/// under it; the timeout result tells the agent to call again.
-const MAX_WAIT_SECONDS: u64 = 180;
+/// Codex and ChatGPT's desktop app stop a tool call after 60 seconds by
+/// default, Claude's desktop app after 180. A wait ends before the host gives
+/// up on it; the timeout result tells the agent to call again.
+const DEFAULT_WAIT_SECONDS: u64 = 50;
+const MIN_WAIT_SECONDS: u64 = 5;
+const MAX_WAIT_SECONDS: u64 = 170;
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(10);
 
 fn json_object(value: serde_json::Value) -> JsonObject {
@@ -86,6 +87,12 @@ fn server_icons() -> Vec<Icon> {
         .with_mime_type("image/svg+xml")
         .with_sizes(vec!["any".to_string()]),
     ]
+}
+
+fn wait_seconds(requested: Option<u64>) -> u64 {
+    requested
+        .unwrap_or(DEFAULT_WAIT_SECONDS)
+        .clamp(MIN_WAIT_SECONDS, MAX_WAIT_SECONDS)
 }
 
 fn age_seconds(now_ms: u64, then_ms: u64) -> u64 {
@@ -371,7 +378,8 @@ fn now_ms() -> u64 {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct WaitForDeliveryArgs {
     /// Seconds to wait before returning a "nothing yet" result.
-    /// Default 120, clamped to 5..=180.
+    /// Default 50, clamped to 5..=170. Leave it out unless you know that your
+    /// host allows longer tool calls.
     pub timeout_seconds: Option<u64>,
     /// Return the first delivery newer than this sequence number. Defaults to
     /// the latest at call time; pass the value from a previous timeout result
@@ -641,11 +649,7 @@ impl TafelMcp {
         params: Parameters<WaitForDeliveryArgs>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let timeout_seconds = params
-            .0
-            .timeout_seconds
-            .unwrap_or(DEFAULT_WAIT_SECONDS)
-            .clamp(5, MAX_WAIT_SECONDS);
+        let timeout_seconds = wait_seconds(params.0.timeout_seconds);
         let after_seq = params.0.after_seq.unwrap_or_else(|| self.bus.current_seq());
         let started = tokio::time::Instant::now();
         let progress_token = ctx.meta.get_progress_token();
@@ -772,7 +776,7 @@ impl TafelMcp {
 
 #[tool_handler]
 impl ServerHandler for TafelMcp {
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         let mut extensions = ExtensionCapabilities::new();
         extensions.insert(
             "io.modelcontextprotocol/ui".to_string(),
@@ -785,7 +789,7 @@ impl ServerHandler for TafelMcp {
             .build();
         capabilities.extensions = Some(extensions);
 
-        let mut info = ServerInfo::default();
+        let mut info = ServerConfig::default();
         info.capabilities = capabilities;
         info.server_info.name = "tafel".to_string();
         info.server_info.title = Some("Tafel".to_string());
@@ -1207,11 +1211,34 @@ mod tests {
         assert_eq!(meta.0["ui/resourceUri"], serde_json::json!(UI_RESOURCE_URI));
     }
 
-    /// Wire-level smoke test over the real HTTP transport, speaking the
-    /// legacy initialize handshake that mcp-remote (Claude Desktop's bridge)
-    /// uses today.
-    #[tokio::test]
-    async fn http_transport_answers_a_legacy_initialize() {
+    // spec: 2026-12-22-mcp-update#1
+    #[test]
+    fn a_wait_ends_before_the_host_gives_up_on_it() {
+        assert_eq!(wait_seconds(None), 50);
+        assert_eq!(wait_seconds(Some(90)), 90);
+        assert_eq!(wait_seconds(Some(1)), 5);
+        assert_eq!(wait_seconds(Some(600)), 170);
+    }
+
+    // spec: 2026-12-22-mcp-update#2
+    #[test]
+    fn the_wait_tool_describes_the_limits_that_apply() {
+        let tools = TafelMcp::tool_router().list_all();
+        let wait = tools
+            .iter()
+            .find(|tool| tool.name == "wait_for_delivery")
+            .unwrap();
+        let described = wait.input_schema["properties"]["timeout_seconds"]["description"]
+            .as_str()
+            .unwrap();
+        let limits = format!(
+            "Default {DEFAULT_WAIT_SECONDS}, clamped to {MIN_WAIT_SECONDS}..={MAX_WAIT_SECONDS}."
+        );
+        assert!(described.contains(&limits), "{described}");
+    }
+
+    /// The server on a free port, over the real HTTP transport.
+    async fn serve_over_http() -> (String, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let bus = Arc::new(SketchBus::new(dir.path().join("sessions")));
         let service = StreamableHttpService::new(
@@ -1225,9 +1252,79 @@ mod tests {
             .unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        (format!("http://127.0.0.1:{port}/mcp"), dir)
+    }
+
+    /// One request as protocol 2026-07-28 sends it: no handshake and no
+    /// session, with the protocol data in every request.
+    async fn stateless_request(
+        url: &str,
+        method: &str,
+        name: Option<&str>,
+        mut params: serde_json::Value,
+    ) -> serde_json::Value {
+        params["_meta"] = serde_json::json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { "name": "wire-test", "version": "0" },
+            "io.modelcontextprotocol/clientCapabilities": {}
+        });
+        let mut request = reqwest::Client::new()
+            .post(url)
+            .header("Accept", "application/json, text/event-stream")
+            .header("MCP-Protocol-Version", "2026-07-28")
+            .header("Mcp-Method", method);
+        if let Some(name) = name {
+            request = request.header("Mcp-Name", name);
+        }
+        let response = request
+            .json(&serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": method, "params": params
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert!(response.headers().get("mcp-session-id").is_none());
+        let body = response.text().await.unwrap();
+        let json = body
+            .lines()
+            .filter_map(|line| line.strip_prefix("data:"))
+            .map(str::trim)
+            .find(|data| data.starts_with('{'))
+            .unwrap_or(&body);
+        serde_json::from_str(json).unwrap_or_else(|e| panic!("{e} in {method} response: {body}"))
+    }
+
+    // spec: 2026-12-22-mcp-update#3
+    #[tokio::test]
+    async fn http_transport_serves_the_stateless_protocol() {
+        let (url, _dir) = serve_over_http().await;
+        let discovered =
+            stateless_request(&url, "server/discover", None, serde_json::json!({})).await;
+        let result = &discovered["result"];
+        let versions = result["supportedVersions"].as_array().expect("versions");
+        assert!(versions.contains(&serde_json::json!("2026-07-28")));
+        assert!(result["capabilities"]["extensions"]["io.modelcontextprotocol/ui"].is_object());
+
+        let called = stateless_request(
+            &url,
+            "tools/call",
+            Some("get_tafel_status"),
+            serde_json::json!({ "name": "get_tafel_status", "arguments": {} }),
+        )
+        .await;
+        assert_eq!(called["result"]["structuredContent"]["kind"], "status");
+    }
+
+    /// Wire-level smoke test over the real HTTP transport, speaking the
+    /// legacy initialize handshake that mcp-remote (Claude Desktop's bridge)
+    /// uses today.
+    // spec: 2026-12-22-mcp-update#4
+    #[tokio::test]
+    async fn http_transport_answers_a_legacy_initialize() {
+        let (url, _dir) = serve_over_http().await;
 
         let response = reqwest::Client::new()
-            .post(format!("http://127.0.0.1:{port}/mcp"))
+            .post(url)
             .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
             .json(&serde_json::json!({

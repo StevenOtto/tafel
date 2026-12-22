@@ -207,8 +207,8 @@ restart Claude:
 Tools: `get_desk` (one current photo per camera, each named), `get_latest_delivery` (most recent
 delivery), `wait_for_delivery` (blocks until your next delivery — say "I'll
 sketch it" to Claude, draw, thumbs up, and the snapshot lands in the
-conversation; Claude hosts cancel tool calls around four minutes, so the wait
-caps at 180 s and asks to be called again), `list_deliveries` and
+conversation; hosts stop long tool calls, some after a minute, so a wait
+lasts 50 s by default, 170 s at most, and asks to be called again), `list_deliveries` and
 `get_delivery` (revisit earlier deliveries in the current session),
 `start_session` (names the session, see below), `get_tafel_status` (capture
 state, open waits, and the cursor for a first wait) and `acknowledge_delivery`

@@ -198,9 +198,10 @@ removed prototype pipeline left some — are ignored. See
 spec 2026-01-26), with the ext-apps SDK vendored as an IIFE inside the single
 HTML file so hosts that render apps show the sketch inline. Claude Desktop
 connects through `mcp-remote` (stdio bridge) because localhost custom
-connectors are not supported; verified live 2026-08-18. Claude Desktop cancels
-tool calls around the four-minute mark and progress notifications do not
-extend that, so a single wait is clamped to 5–180 s.
+connectors are not supported; verified live 2026-08-18. Hosts stop long
+tool calls (Codex and ChatGPT's desktop app after 60 s by default, Claude
+Desktop after 180 s), so a single wait lasts 50 s unless the agent asks for
+more, and 170 s at most.
 
 **Trust model.** The endpoint has no authentication: any local process can
 read desk images while the app runs. Pausing stops serving fresh frames.

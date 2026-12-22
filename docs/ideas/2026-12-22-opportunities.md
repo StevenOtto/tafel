@@ -5,6 +5,8 @@ tried in a running host. Lines marked _code_ were checked in this repository.
 
 ## Fix first
 
+The first two are done in `specs/2026-12-22-mcp-update.md`.
+
 - **rmcp 3.1.3 has a high-severity advisory**
   ([GHSA-4432-vg92-fqh6](https://github.com/modelcontextprotocol/rust-sdk/security/advisories/GHSA-4432-vg92-fqh6),
   fixed in 3.6.0; latest is 3.16.0): memory grows without bound on unknown tool
