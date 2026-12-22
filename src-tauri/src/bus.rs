@@ -376,6 +376,27 @@ impl SketchBus {
             .cloned()
     }
 
+    /// The latest delivery before `delivery` in the current session that has a
+    /// camera in common with it: probably the same sheet, before new marks.
+    /// Returns its sequence number and time.
+    pub fn previous_from_same_camera(&self, delivery: &Delivery) -> Option<(u64, u64)> {
+        let shares_a_camera = |earlier: &Delivery| {
+            earlier.snapshots.iter().any(|before| {
+                delivery
+                    .snapshots
+                    .iter()
+                    .any(|now| now.camera_name == before.camera_name)
+            })
+        };
+        self.deliveries
+            .lock()
+            .expect("bus poisoned")
+            .iter()
+            .rev()
+            .find(|earlier| earlier.seq < delivery.seq && shares_a_camera(earlier))
+            .map(|earlier| (earlier.seq, earlier.timestamp_ms))
+    }
+
     /// All deliveries of the current session, oldest first.
     pub fn deliveries(&self) -> Vec<Delivery> {
         self.deliveries.lock().expect("bus poisoned").clone()
@@ -531,6 +552,41 @@ impl SketchBus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: 2026-12-22-revisions#3
+    #[test]
+    fn the_previous_delivery_is_earlier_and_from_the_same_camera() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = SketchBus::new(dir.path().join("sessions"));
+        let send = |at_ms: u64, camera: &str| {
+            let snapshot = Snapshot {
+                camera_name: camera.to_string(),
+                timestamp_ms: at_ms,
+                hand_free: true,
+                cropped: false,
+                focus: None,
+                jpeg: vec![1],
+            };
+            let trigger = "thumbs-up".to_string();
+            let seq =
+                bus.publish_delivery(at_ms, DeliveryKind::Single, trigger, vec![snapshot], vec![]);
+            bus.delivery(seq).unwrap()
+        };
+        let first = send(1_000, "Desk");
+        let wall = send(2_000, "Wall");
+        let second = send(3_000, "Desk");
+        let third = send(4_000, "Desk");
+        assert_eq!(bus.previous_from_same_camera(&first), None);
+        assert_eq!(bus.previous_from_same_camera(&wall), None);
+        assert_eq!(
+            bus.previous_from_same_camera(&second),
+            Some((first.seq, 1_000))
+        );
+        assert_eq!(
+            bus.previous_from_same_camera(&third),
+            Some((second.seq, 3_000))
+        );
+    }
     use std::sync::Arc;
 
     fn snap(name: &str, bytes: Vec<u8>) -> Snapshot {

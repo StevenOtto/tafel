@@ -43,7 +43,7 @@ Latest released spec: 2026-07-28 (stateless transport). MCP Apps is still
 [GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/) (11 December). Opus
 5.6 is one day old, so independent evidence is thin.
 
-1. **Revisions on the same sheet.** Add red pen, give a thumbs up, and only the
+1. **Revisions on the same sheet.** (Built: `specs/2026-12-22-revisions.md`.) Add red pen, give a thumbs up, and only the
    marked part changes. The delivery names the previous one; the workflow says
    red is an edit and crossed out is a removal. A small open-source project
    ([paper-to-app](https://github.com/chaloisaza/paper-to-app)) sends the previous

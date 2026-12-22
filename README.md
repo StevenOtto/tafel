@@ -223,6 +223,11 @@ with its capture time; click an image to enlarge it. The card says "Delivered
 to agent" on receipt and only says "Working on your prompt" once the agent has
 acknowledged it.
 
+**Revisions.** To change a result, write on the same sheet and give another
+thumbs up: circle, cross out, add a note, in another color if you have one. Each
+delivery names the one before it from the same camera, and the agent compares the
+two and changes only what is new.
+
 **Visual prompting.** The server instructions teach the agent to treat a
 delivery as a prompt — combine handwriting, arrows, layout and the
 conversation, act instead of describing, keep reference material (a
