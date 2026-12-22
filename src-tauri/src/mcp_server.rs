@@ -385,6 +385,30 @@ fn delivery_result(
     )
 }
 
+/// Names the delivery before this one from the same camera, so the agent can
+/// tell new marks on a sheet from what it already built.
+fn with_previous(
+    mut result: CallToolResult,
+    previous: Option<(u64, u64)>,
+    now_ms: u64,
+) -> CallToolResult {
+    let Some((seq, timestamp_ms)) = previous else {
+        return result;
+    };
+    if let Some(ContentBlock::Text(lead)) = result.content.first_mut() {
+        lead.text.push_str(&format!(
+            " The delivery before it from the same camera is #{seq} ({}). If this is that sheet \
+             with new marks, it is a revision: call get_delivery with seq={seq}, compare, and \
+             change only what the new marks ask for.",
+            age_phrase(now_ms, timestamp_ms)
+        ));
+    }
+    if let Some(data) = result.structured_content.as_mut() {
+        data["previousSeq"] = seq.into();
+    }
+    result
+}
+
 /// The wait timed out. A success result, not an error: "not yet" is a normal
 /// answer. Reporting `after_seq` back lets the follow-up call resume from the
 /// same baseline, so a delivery sent between the calls is never skipped.
@@ -496,8 +520,15 @@ impl TafelMcp {
                 at_ms: now,
             });
         }
+        let previous = delivery
+            .as_ref()
+            .and_then(|delivery| self.bus.previous_from_same_camera(delivery));
         self.card_metadata(
-            delivery_result(delivery, now, lead, &self.session(now)),
+            with_previous(
+                delivery_result(delivery, now, lead, &self.session(now)),
+                previous,
+                now,
+            ),
             self.bus.current_session().as_ref(),
         )
     }
@@ -1102,6 +1133,49 @@ mod tests {
             .await
             .unwrap();
         assert!(is_read_of(reads.try_recv().unwrap()));
+    }
+
+    // spec: 2026-12-22-revisions#1
+    // spec: 2026-12-22-revisions#2
+    #[tokio::test]
+    async fn a_delivery_names_the_one_before_it_from_the_same_camera() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Arc::new(SketchBus::new(dir.path().join("sessions")));
+        let mcp = TafelMcp::new(bus.clone());
+        let send = |camera: &str| {
+            bus.publish_delivery(
+                now_ms(),
+                DeliveryKind::Single,
+                "thumbs-up".to_string(),
+                vec![snap(camera, vec![1])],
+                vec![],
+            )
+        };
+
+        let first = send("Desk");
+        let result = mcp.get_latest_delivery().await.unwrap();
+        assert!(!text_of(&result).contains("before it"));
+        assert!(result.structured_content.unwrap()["previousSeq"].is_null());
+
+        send("Wall");
+        let result = mcp.get_latest_delivery().await.unwrap();
+        assert!(!text_of(&result).contains("before it"));
+
+        send("Desk");
+        let result = mcp.get_latest_delivery().await.unwrap();
+        let text = text_of(&result);
+        assert!(
+            text.contains(&format!(
+                "The delivery before it from the same camera is #{first} "
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("get_delivery with seq={first}")),
+            "{text}"
+        );
+        assert_eq!(result.structured_content.unwrap()["previousSeq"], first);
+        assert_eq!(result.content.len(), 2, "one text, one image");
     }
 
     #[test]

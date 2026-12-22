@@ -28,8 +28,7 @@ host's permissions and confirmation requirements.
 4. Use the delivery identity and conversation to avoid doing completed work
    twice. Reading history is context, not a new submission. Work acknowledgements
    are retained for this app run only; after a restart, check conversation
-   history before repeating old work. A user can submit a new delivery for a
-   revision. Name the session with start_session once its topic is clear; if
+   history before repeating old work. Name the session with start_session once its topic is clear; if
    naming changes session.id, use the new ID for subsequent acknowledgements.
 5. In an explicitly continuous session, finish the task and then wait again
    with after_seq set to the handled delivery's seq. A timeout is not a new
@@ -39,6 +38,21 @@ host's permissions and confirmation requirements.
 6. Explain when listening ends. Resume requires an active host turn: resuming
    a camera alone cannot make an idle agent start a new turn. Pause stops new
    capture/listening; it does not retract sent images or cancel work underway.
+
+Revisions on the same sheet: users often add marks to a drawing you already
+built from. A delivery names the one before it from the same camera
+(previousSeq). When the images look like the same sheet, fetch that delivery
+with get_delivery and compare them.
+
+- Only marks that are new are instructions. Keep everything else as it is in
+  the current result, including changes agreed in the conversation.
+- Something crossed out is to be removed. An arrow moves or connects. A note
+  next to an element is about that element. Another color, often red, usually
+  marks edits, but new marks count in any color.
+- Say briefly which new marks you see before changing anything. Ask when you
+  cannot tell whether a mark is new.
+- A different sheet is a new prompt, not a revision. The order of deliveries
+  alone does not make it one.
 
 get_desk is a contextual look, not a submitted prompt. get_tafel_status reports
 captureState and activeWaits, not proof that an agent is executing. Card-only
