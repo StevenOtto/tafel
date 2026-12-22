@@ -16,7 +16,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::{broadcast, Notify};
 
-/// A marked attention point in frame fractions (origin top-left).
+/// A marked attention point, in fractions of the snapshot it belongs to
+/// (origin top-left).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FocusPoint {
     pub x: f64,

@@ -16,7 +16,7 @@ export interface SnapshotInput {
   readonly jpegB64: string;
   /** True when the snapshot is a crop of the camera's frame, not the whole. */
   readonly cropped: boolean;
-  /** A marked attention point (frame fractions), set by a pointing gesture. */
+  /** A marked attention point (fractions of this image), set by pointing. */
   readonly focus?: { x: number; y: number };
 }
 

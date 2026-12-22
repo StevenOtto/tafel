@@ -109,8 +109,9 @@ snapshot is flagged so the delivery card notes it. See
 **Pointing gesture (attention point).** A `pointing` hold (index out, thumb
 tucked — kept clear of thumbs-up and ok) marks a point on that camera: a
 marker with a 60 s countdown appears on the tile, and the next snapshot from
-that camera carries `focus: {x, y}` plus an extra crop image around the point,
-after which the marker clears. Nothing is sent if no snapshot consumes it. The
+that camera carries `focus: {x, y}`, in fractions of the image that is sent,
+plus an extra close-up around the point, after which the marker clears.
+Pointing outside a cropped camera's crop marks nothing. Nothing is sent if no snapshot consumes it. The
 delivery card draws the marker on the image and shows the crop. See
 `specs/2026-08-26-vervolg-wijsgebaar-aandachtspunt.md`.
 

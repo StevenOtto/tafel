@@ -32,13 +32,14 @@ each camera gesture can be turned off on its own. A fist does nothing,
 because a hand holding a pen looks like one. The rows in the gesture guide always work as buttons, and say
 when their camera gesture is off.
 
-| Gesture          | Action                                                   |
-| ---------------- | -------------------------------------------------------- |
-| 👍 Thumbs up     | Send a snapshot of this camera to the agent              |
-| 🙌 Two thumbs up | Send a snapshot of every watching camera                 |
-| ✋ Open hand     | Pause this camera — nothing is served until resumed      |
-| ✌️ Peace sign    | Resume (the only gesture a paused camera listens to)     |
-| 👌 Ok sign       | Start a collection; a second ok sign finishes & sends it |
+| Gesture          | Action                                                     |
+| ---------------- | ---------------------------------------------------------- |
+| 👍 Thumbs up     | Send a snapshot of this camera to the agent                |
+| 🙌 Two thumbs up | Send a snapshot of every watching camera                   |
+| ✋ Open hand     | Pause this camera — nothing is served until resumed        |
+| ✌️ Peace sign    | Resume (the only gesture a paused camera listens to)       |
+| 👌 Ok sign       | Start a collection; a second ok sign finishes & sends it   |
+| 👉 Pointing      | Mark a spot; the next snapshot carries it, with a close-up |
 
 Each gesture acts on the camera that sees it. When two cameras see the same
 gesture within a second only the first acts; the second ring says "already

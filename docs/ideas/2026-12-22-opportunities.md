@@ -13,7 +13,7 @@ tried in a running host. Lines marked _code_ were checked in this repository.
 - **`wait_for_delivery` outlasts some hosts.** It waits 120 s by default and
   180 s at most. Codex and ChatGPT's desktop app stop a tool call after 60 s by
   default, Claude's desktop app after 3 minutes. About 50 s and 170 s would fit.
-- **Pointing is off when a camera is cropped** (_code_, `CameraTile.tsx`): the
+- **Pointing is off** (fixed in `specs/2026-12-22-pointing.md`) **when a camera is cropped** (_code_, `CameraTile.tsx`): the
   point is a fraction of the full frame, while the image it travels with is the
   crop. The close-up is taken live but copies the main image's `handFree` flag.
   The workflow text never tells the agent what the point means.

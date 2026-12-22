@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { gestureVisibleWhen } from "../core/actions";
 import { Camera, Rect, clampCrop, isNetworkCamera } from "../core/cameraSet";
 import { SnapshotInput } from "../core/delivery";
+import { closeUpRegion, pointInCrop } from "../core/focus";
 import { Gesture, Hand, classifyGesture, pointingTip } from "../core/hand";
 import { DEFAULT_HOLD_CONFIG, HoldOutput, HoldTracker } from "../core/hold";
 import {
@@ -51,8 +52,6 @@ const NETWORK_POLL_MS = 50;
 const NETWORK_RETRY_MS = 1000;
 /** A marked attention point expires this long after it is set. */
 const FOCUS_TTL_MS = 60000;
-/** Focus crop side, as a fraction of the frame width. */
-const FOCUS_SIDE = 0.25;
 
 interface Focus {
   readonly x: number;
@@ -62,6 +61,8 @@ interface Focus {
 
 interface HandFreeFrame {
   readonly jpegB64: string;
+  /** Around the attention point, when one was set at that moment. */
+  readonly closeUpJpegB64: string | null;
   readonly atMs: number;
 }
 
@@ -190,40 +191,36 @@ export const CameraTile = ({
       const useHandFree =
         handFree !== null && now - handFree.atMs <= HAND_FREE_MAX_AGE_MS;
       const focusPoint = focusRef.current;
+      // Null too when the crop changed since: the spot is no longer sent.
+      const marked = focusPoint && pointInCrop(focusPoint, camera.crop);
 
       const main: SnapshotInput = {
         cameraName: camera.name,
-        timestampMs: useHandFree ? (handFree as { atMs: number }).atMs : now,
+        timestampMs: useHandFree ? handFree.atMs : now,
         handFree: useHandFree,
         cropped,
-        jpegB64: useHandFree
-          ? (handFree as { jpegB64: string }).jpegB64
-          : cropper.deskJpegB64(),
-        ...(focusPoint ? { focus: { x: focusPoint.x, y: focusPoint.y } } : {}),
+        jpegB64: useHandFree ? handFree.jpegB64 : cropper.deskJpegB64(),
+        ...(marked ? { focus: marked } : {}),
       };
-      const snapshots = [main];
+      focusRef.current = null;
+      setFocus(null);
+      if (!focusPoint || !marked) return [main];
 
-      if (focusPoint) {
-        // A square (in pixels) around the point, clamped to the frame.
-        const sideX = FOCUS_SIDE;
-        const sideY = (FOCUS_SIDE * cropper.width) / cropper.height;
-        const region = clampCrop({
-          x: focusPoint.x - sideX / 2,
-          y: focusPoint.y - sideY / 2,
-          width: sideX,
-          height: sideY,
-        });
-        snapshots.push({
-          cameraName: `${camera.name} (focus)`,
-          timestampMs: now,
-          handFree: useHandFree,
-          cropped: true,
-          jpegB64: cropper.regionJpegB64(region),
-        });
-        focusRef.current = null;
-        setFocus(null);
-      }
-      return snapshots;
+      // The hand-free moment has its own close-up, unless it predates the
+      // point; then the close-up is live and may show a hand.
+      const handFreeCloseUp = useHandFree ? handFree.closeUpJpegB64 : null;
+      const closeUp: SnapshotInput = {
+        cameraName: `${camera.name} (focus)`,
+        timestampMs: handFreeCloseUp ? main.timestampMs : now,
+        handFree: handFreeCloseUp !== null,
+        cropped: true,
+        jpegB64:
+          handFreeCloseUp ??
+          cropper.regionJpegB64(
+            closeUpRegion(focusPoint, camera.crop, cropper),
+          ),
+      };
+      return [main, closeUp];
     };
     registerCapture(camera.deviceId, capture);
     return () => registerCapture(camera.deviceId, null);
@@ -439,16 +436,28 @@ export const CameraTile = ({
           now - lastHandFreeRef.current > HAND_FREE_CAPTURE_MS
         ) {
           lastHandFreeRef.current = now;
+          const point = focusRef.current;
           handFreeRef.current = {
             jpegB64: cropper.deskJpegB64(),
+            closeUpJpegB64: point
+              ? cropper.regionJpegB64(closeUpRegion(point, crop, cropper))
+              : null,
             atMs: Date.now(),
           };
         }
-        const gesture = gestureVisibleWhen(
+        const seen = gestureVisibleWhen(
           classifyGesture(detection),
           !localPausedRef.current && !forcePaused ? "watching" : "paused",
           enabledGestures,
         );
+        const tip = detection.hands
+          .map((hand) => pointingTip(hand))
+          .find((point) => point !== null);
+        // Pointing at a spot the snapshot does not show marks nothing.
+        const gesture =
+          seen === "pointing" && !(tip && pointInCrop(tip, crop))
+            ? "none"
+            : seen;
         onSample(camera.deviceId, detection.hands);
 
         const output = trackerRef.current.next(gesture, sampledAt);
@@ -462,19 +471,14 @@ export const CameraTile = ({
           if (result === "fire") {
             if (output.fired === "open-palm") setLocalPaused(true);
             if (output.fired === "peace-sign") setLocalPaused(false);
-            if (output.fired === "pointing") {
-              const tip = detection.hands
-                .map((hand) => pointingTip(hand))
-                .find((point) => point !== null);
-              if (tip) {
-                const next = {
-                  x: tip.x,
-                  y: tip.y,
-                  expiresAt: performance.now() + FOCUS_TTL_MS,
-                };
-                focusRef.current = next;
-                setFocus(next);
-              }
+            if (output.fired === "pointing" && tip) {
+              const next = {
+                x: tip.x,
+                y: tip.y,
+                expiresAt: performance.now() + FOCUS_TTL_MS,
+              };
+              focusRef.current = next;
+              setFocus(next);
             }
           }
         } else if (output.phase !== "fired" && outcomeRef.current !== null) {
