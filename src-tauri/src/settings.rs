@@ -60,10 +60,19 @@ pub struct Settings {
     pub gestures_enabled: bool,
     /// Camera gestures switched off; a gesture added later starts on.
     pub disabled_gestures: Vec<String>,
+    /// The introduction was finished or skipped. A file without this field
+    /// was written by a version that had no introduction, so its user already
+    /// knows the app; only a missing file means a first launch.
+    #[serde(default = "introduced_before")]
+    pub introduction_seen: bool,
     /// Up to 0.2 the file listed the gestures that were on; read once and
     /// turned into `disabled_gestures`, never written back.
     #[serde(rename = "enabledGestures", skip_serializing)]
     legacy_enabled_gestures: Option<Vec<String>>,
+}
+
+fn introduced_before() -> bool {
+    true
 }
 
 /// The switchable gestures that existed while settings stored `enabledGestures`
@@ -85,6 +94,7 @@ impl Default for Settings {
             sound_on_fire: true,
             gestures_enabled: true,
             disabled_gestures: Vec::new(),
+            introduction_seen: false,
             legacy_enabled_gestures: None,
         }
     }
@@ -127,6 +137,31 @@ mod tests {
             crop: full_frame(),
             url: None,
         }
+    }
+
+    // spec: 2026-12-22-onboarding#1
+    #[test]
+    fn introduction_is_due_until_seen_and_stays_away_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut settings = load(&path);
+        assert!(!settings.introduction_seen);
+        // Adding a camera halfway through does not end the introduction.
+        settings.cameras = vec![camera("cam-overhead", "Desk", false)];
+        save(&path, &settings).unwrap();
+        assert!(!load(&path).introduction_seen);
+        settings.introduction_seen = true;
+        save(&path, &settings).unwrap();
+        assert!(load(&path).introduction_seen);
+    }
+
+    // spec: 2026-12-22-onboarding#2
+    #[test]
+    fn a_file_from_before_the_introduction_counts_as_seen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{ "mcpPort": 41625, "cameras": [] }"#).unwrap();
+        assert!(load(&path).introduction_seen);
     }
 
     #[test]
