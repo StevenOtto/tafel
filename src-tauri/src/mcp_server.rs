@@ -177,6 +177,61 @@ fn kind_phrase(delivery: &Delivery) -> String {
     }
 }
 
+/// Width and height from a JPEG's frame header, or `None` when the bytes hold
+/// none. The images come from the webview's own encoder.
+fn jpeg_size(jpeg: &[u8]) -> Option<(u16, u16)> {
+    let mut rest = jpeg.strip_prefix(&[0xff, 0xd8])?;
+    loop {
+        let [0xff, marker, high, low, segment @ ..] = rest else {
+            return None;
+        };
+        // SOF0–SOF15, without the three markers in that range that are not frames.
+        if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            let [_precision, h1, h2, w1, w2, ..] = segment else {
+                return None;
+            };
+            return Some((
+                u16::from_be_bytes([*w1, *w2]),
+                u16::from_be_bytes([*h1, *h2]),
+            ));
+        }
+        let length = usize::from(u16::from_be_bytes([*high, *low]));
+        rest = segment.get(length.checked_sub(2)?..)?;
+    }
+}
+
+/// Where the user pointed, in the pixels of the image the agent gets: models
+/// place pixel coordinates better than fractions.
+fn pointing_phrase(delivery: &Delivery) -> String {
+    delivery
+        .snapshots
+        .iter()
+        .enumerate()
+        .filter_map(|(index, snapshot)| {
+            let focus = snapshot.focus.as_ref()?;
+            let spot = match jpeg_size(&snapshot.jpeg) {
+                Some((width, height)) => format!(
+                    "x={:.0}, y={:.0} in its {width}×{height} pixels",
+                    focus.x * f64::from(width),
+                    focus.y * f64::from(height)
+                ),
+                None => format!(
+                    "{:.0}% from the left and {:.0}% from the top",
+                    focus.x * 100.0,
+                    focus.y * 100.0
+                ),
+            };
+            Some(format!(
+                " The user pointed at a spot in image {} ({}): {spot}. \"{} (focus)\" is a \
+                 close-up of it.",
+                index + 1,
+                snapshot.camera_name,
+                snapshot.camera_name
+            ))
+        })
+        .collect()
+}
+
 /// The machine-readable per-image summary for structuredContent.
 fn delivery_structured(delivery: &Delivery, now_ms: u64) -> serde_json::Value {
     serde_json::json!({
@@ -316,6 +371,7 @@ fn delivery_result(
             delivery.skipped_cameras.join(", ")
         ));
     }
+    text.push_str(&pointing_phrase(&delivery));
     let mut content = vec![ContentBlock::text(text)];
     content.extend(
         delivery
@@ -1071,6 +1127,53 @@ mod tests {
             .unwrap();
         assert_eq!(structured["images"][0]["focus"]["x"], 0.4);
         assert_eq!(structured["images"][0]["focus"]["y"], 0.6);
+    }
+
+    /// The start of a real JPEG: an APP0 segment, then a 1920×1080 frame header.
+    fn jpeg_1080p() -> Vec<u8> {
+        let mut bytes = vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x01, 0x02];
+        bytes.extend([0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x38, 0x07, 0x80, 0x03]);
+        bytes
+    }
+
+    // spec: 2026-12-22-pointing#5
+    #[test]
+    fn a_delivery_says_where_the_user_pointed() {
+        use crate::bus::FocusPoint;
+        let mut desk = snap("Desk", jpeg_1080p());
+        desk.focus = Some(FocusPoint { x: 0.25, y: 0.5 });
+        let snaps = vec![
+            snap("Wall", jpeg_1080p()),
+            desk,
+            snap("Desk (focus)", vec![1]),
+        ];
+        let d = delivery(1, DeliveryKind::AllCameras, snaps, vec![]);
+        let text = text_of(&delivery_result(Some(d), 0, None, "session \"Test\""));
+        assert!(
+            text.contains(
+                "The user pointed at a spot in image 2 (Desk): x=480, y=540 in its \
+                 1920×1080 pixels. \"Desk (focus)\" is a close-up of it."
+            ),
+            "{text}"
+        );
+        assert_eq!(text.matches("pointed at").count(), 1);
+    }
+
+    #[test]
+    fn a_broken_image_does_not_hide_where_the_user_pointed() {
+        use crate::bus::FocusPoint;
+        assert_eq!(jpeg_size(&jpeg_1080p()), Some((1920, 1080)));
+        assert_eq!(jpeg_size(&[]), None);
+        assert_eq!(jpeg_size(&[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x00, 0x01]), None);
+        assert_eq!(jpeg_size(&jpeg_1080p()[..14]), None);
+        let mut desk = snap("Desk", vec![1]);
+        desk.focus = Some(FocusPoint { x: 0.25, y: 0.5 });
+        let d = delivery(1, DeliveryKind::Single, vec![desk], vec![]);
+        let text = text_of(&delivery_result(Some(d), 0, None, "session \"Test\""));
+        assert!(
+            text.contains("25% from the left and 50% from the top"),
+            "{text}"
+        );
     }
 
     #[test]
