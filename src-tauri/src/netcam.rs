@@ -16,9 +16,7 @@ const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
 fn ip_is_local(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => {
-            v4.is_loopback() || v4.is_private() || v4.is_link_local()
-        }
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
         // Loopback, unique-local (fc00::/7), and link-local (fe80::/10).
         IpAddr::V6(v6) => {
             v6.is_loopback()

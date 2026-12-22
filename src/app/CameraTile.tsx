@@ -275,6 +275,7 @@ export const CameraTile = ({
       setDisconnected(true);
       return;
     }
+    const video = videoRef.current;
     let stream: MediaStream | null = null;
     let cancelled = false;
     void (async () => {
@@ -285,7 +286,6 @@ export const CameraTile = ({
           return;
         }
         stream = opened.stream;
-        const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
           await video.play();
@@ -298,7 +298,6 @@ export const CameraTile = ({
     return () => {
       cancelled = true;
       stream?.getTracks().forEach((track) => track.stop());
-      const video = videoRef.current;
       if (video) video.srcObject = null;
     };
   }, [camera.deviceId, present, isNetwork]);
@@ -497,6 +496,7 @@ export const CameraTile = ({
     };
   }, [
     camera.deviceId,
+    camera.name,
     disconnected,
     forcePaused,
     gesturesEnabled,

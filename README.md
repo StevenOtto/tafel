@@ -285,9 +285,13 @@ their session.
   transport.
 
 ```sh
-npm test
-(cd src-tauri && cargo test)
+make verify                    # everything: format, lint, types, tests, build
+npm test                       # TypeScript tests only
+(cd src-tauri && cargo test)   # Rust tests only
 ```
+
+`make verify` is what CI runs as the `Verify` check. It needs `clippy` and
+`rustfmt`: `rustup component add clippy rustfmt`.
 
 ## Fixtures
 

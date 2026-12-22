@@ -60,7 +60,11 @@ mod tests {
             return;
         };
         let detection = detect_hands(&jpeg).expect("the backend should accept a jpeg");
-        assert!(!detection.hands.is_empty(), "expected a hand in {}", path.display());
+        assert!(
+            !detection.hands.is_empty(),
+            "expected a hand in {}",
+            path.display()
+        );
         let hand = &detection.hands[0];
         assert_eq!(hand.points.len(), 21);
         let wrist = &hand.points["wrist"];
